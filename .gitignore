@@ -4,6 +4,5 @@
 /encoder
 /decoder
 /avaliador
-output/
-*.bin
-resultados.csv
+temp_*.bin
+temp_*.pgm

@@ -1,10 +1,10 @@
-/***************************************************/
-/* Aluno: Felipe Dias da Cunha Soares              */
-/* Matricula: SUA_MATRICULA                        */
-/* Avaliacao 04: Trabalho Final                    */
-/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira      */
-/* Compilador: gcc (MinGW/Linux) versao 16.2.0     */
-/***************************************************/
+/*********************************************************/
+/* Aluno: Felipe Dias da Cunha Soares                    */
+/* Matricula: 20261045050531                             */
+/* Avaliacao 04: Trabalho Final                          */
+/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira            */
+/* Compilador: gcc (MinGW-w64) versao 16.2.0             */
+/*********************************************************/
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -215,7 +215,7 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  fprintf(csv, "imagem,largura,altura,bloco,bytes,bpp,mse,psnr\n");
+  fprintf(csv, "imagem,largura,altura,bytes,bpp,mse,psnr,parametros\n");
 
   inicio = clock();
 
@@ -271,8 +271,8 @@ int main(int argc, char *argv[]) {
     mse = calcular_mse(orig, rec);
     psnr = calcular_psnr(mse, orig->maxval);
 
-    fprintf(csv, "%s,%d,%d,%d,%ld,%.4f,%.4f,%.2f\n",
-            arquivos[i], orig->larg, orig->alt, tam_bloco, bytes, bpp, mse, psnr);
+    fprintf(csv, "%s,%d,%d,%ld,%.4f,%.4f,%.2f,bloco=%d;bits=8\n",
+            arquivos[i], orig->larg, orig->alt, bytes, bpp, mse, psnr, tam_bloco);
 
     soma_mse += mse;
     soma_psnr += psnr;
