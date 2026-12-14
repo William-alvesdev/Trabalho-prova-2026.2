@@ -1,0 +1,9 @@
+*.exe
+*.o
+/main
+/encoder
+/decoder
+/avaliador
+output/
+*.bin
+resultados.csv
