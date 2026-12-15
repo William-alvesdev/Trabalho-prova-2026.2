@@ -1,11 +1,3 @@
-/*********************************************************/
-/* Aluno: Felipe Dias da Cunha Soares                    */
-/* Matricula: 20261045050531                             */
-/* Avaliacao 04: Trabalho Final                          */
-/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira            */
-/* Compilador: gcc (MinGW-w64) versao 16.2.0             */
-/*********************************************************/
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,7 +97,7 @@ static void extrair_nome_base(const char *arquivo, char *dest, size_t cap) {
 
 int main(int argc, char *argv[]) {
   char pasta_entrada[512] = "pgm_images";
-  int tam_bloco = 4;
+  int tam_bloco = 16;
   size_t len_pasta, cap_lista = 64, total_arquivos = 0, i;
   DIR *dir;
   struct dirent *ent;
