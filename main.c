@@ -1,87 +1,25 @@
+/*********************************************************/
+/* Alunos:                                               */
+/*   Felipe Dias da Cunha Soares - 20261045050531        */
+/*   Ryan Felipe - 20261045050361                        */
+/*   William Alves - 20261045050388                      */
+/* Avaliacao 04: Trabalho Final                          */
+/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira            */
+/* Compilador: gcc (MinGW-w64) versao 16.2.0             */
+/*********************************************************/
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
-#include <math.h>
 #include <time.h>
 #include <dirent.h>
-
-#ifdef _WIN32
-#include <direct.h>
-#else
-#include <sys/stat.h>
-#endif
-
 #include "src/pgm.h"
 #include "src/btc.h"
-
-static void criar_diretorio_se_necessario(const char *caminho) {
-#ifdef _WIN32
-  _mkdir(caminho);
-#else
-  mkdir(caminho, 0755);
-#endif
-}
-
-static double calcular_mse(const Imagem *orig, const Imagem *rec) {
-  int i, total = orig->larg * orig->alt;
-  double soma = 0.0, diff;
-
-  for (i = 0; i < total; i++) {
-    diff = (double)orig->dados[i] - (double)rec->dados[i];
-    soma += diff * diff;
-  }
-  return soma / total;
-}
-
-static double calcular_psnr(double mse, int maxval) {
-  if (mse == 0.0) {
-    return 99.99;
-  }
-  return 10.0 * log10(((double)maxval * (double)maxval) / mse);
-}
-
-static long obter_tamanho_arquivo(const char *caminho) {
-  FILE *fp = fopen(caminho, "rb");
-  long tamanho;
-
-  if (!fp) {
-    return -1;
-  }
-  fseek(fp, 0, SEEK_END);
-  tamanho = ftell(fp);
-  fclose(fp);
-  return tamanho;
-}
-
-static int eh_inteiro_positivo(const char *s) {
-  size_t i;
-  if (!s || s[0] == '\0') {
-    return 0;
-  }
-  for (i = 0; s[i] != '\0'; i++) {
-    if (!isdigit((unsigned char)s[i])) {
-      return 0;
-    }
-  }
-  return 1;
-}
+#include "src/metricas.h"
 
 static int termina_com_pgm(const char *nome) {
   size_t len = strlen(nome);
-  if (len < 4) {
-    return 0;
-  }
-  return tolower((unsigned char)nome[len - 4]) == '.' &&
-         tolower((unsigned char)nome[len - 3]) == 'p' &&
-         tolower((unsigned char)nome[len - 2]) == 'g' &&
-         tolower((unsigned char)nome[len - 1]) == 'm';
-}
-
-static int comparar_strings(const void *a, const void *b) {
-  const char *sa = *(const char *const *)a;
-  const char *sb = *(const char *const *)b;
-  return strcmp(sa, sb);
+  return len >= 4 && (strcmp(nome + len - 4, ".pgm") == 0 || strcmp(nome + len - 4, ".PGM") == 0);
 }
 
 static void extrair_nome_base(const char *arquivo, char *dest, size_t cap) {
@@ -96,210 +34,108 @@ static void extrair_nome_base(const char *arquivo, char *dest, size_t cap) {
 }
 
 int main(int argc, char *argv[]) {
-  char pasta_entrada[512] = "pgm_images";
-  int tam_bloco = 16;
-  size_t len_pasta, cap_lista = 64, total_arquivos = 0, i;
+  const char *pasta = (argc >= 2) ? argv[1] : "pgm_images";
+  int tam_bloco = (argc >= 3) ? atoi(argv[2]) : 4;
+  int qtd_bits = (argc >= 4) ? atoi(argv[3]) : 7;
   DIR *dir;
   struct dirent *ent;
-  char **arquivos = NULL;
   FILE *csv;
-  clock_t inicio, fim;
-  double tempo_exec;
-  int total_processadas = 0;
+  clock_t inicio;
+  int total = 0;
   double soma_mse = 0.0, soma_psnr = 0.0, soma_bpp = 0.0, bpp_max = 0.0;
 
-  if (argc == 2) {
-    if (eh_inteiro_positivo(argv[1])) {
-      DIR *teste = opendir(argv[1]);
-      if (teste) {
-        closedir(teste);
-        snprintf(pasta_entrada, sizeof(pasta_entrada), "%s", argv[1]);
-      } else {
-        tam_bloco = atoi(argv[1]);
-      }
-    } else {
-      snprintf(pasta_entrada, sizeof(pasta_entrada), "%s", argv[1]);
-    }
-  } else if (argc == 3) {
-    snprintf(pasta_entrada, sizeof(pasta_entrada), "%s", argv[1]);
-    tam_bloco = atoi(argv[2]);
-  } else if (argc > 3) {
-    printf("Uso: %s [pasta_pgm] [tam_bloco]\n", argv[0]);
+  if (argc > 4) {
+    printf("Uso: %s [pasta_pgm] [tam_bloco] [qtd_bits]\n", argv[0]);
     return 1;
   }
 
   if (tam_bloco < 2 || (tam_bloco & (tam_bloco - 1)) != 0) {
-    printf("Erro: tamanho de bloco invalido (%d). Deve ser potencia de 2 >= 2.\n", tam_bloco);
+    printf("Erro: tamanho de bloco invalido (%d).\n", tam_bloco);
     return 1;
   }
 
-  len_pasta = strlen(pasta_entrada);
-  while (len_pasta > 0 && (pasta_entrada[len_pasta - 1] == '/' || pasta_entrada[len_pasta - 1] == '\\')) {
-    pasta_entrada[--len_pasta] = '\0';
-  }
-
-  dir = opendir(pasta_entrada);
-  if (!dir) {
-    printf("Erro ao abrir o diretorio '%s'.\n", pasta_entrada);
+  if (qtd_bits < 1 || qtd_bits > 8) {
+    printf("Erro: quantidade de bits por tom invalida (%d).\n", qtd_bits);
     return 1;
   }
 
-  arquivos = (char **)malloc(cap_lista * sizeof(char *));
-  if (!arquivos) {
-    closedir(dir);
-    printf("Erro de alocacao de memoria.\n");
-    return 1;
-  }
-
-  while ((ent = readdir(dir)) != NULL) {
-    if (!termina_com_pgm(ent->d_name)) {
-      continue;
-    }
-    if (total_arquivos == cap_lista) {
-      char **novo;
-      cap_lista *= 2;
-      novo = (char **)realloc(arquivos, cap_lista * sizeof(char *));
-      if (!novo) {
-        for (i = 0; i < total_arquivos; i++) {
-          free(arquivos[i]);
-        }
-        free(arquivos);
-        closedir(dir);
-        printf("Erro de realocacao de memoria.\n");
-        return 1;
-      }
-      arquivos = novo;
-    }
-    arquivos[total_arquivos] = (char *)malloc(strlen(ent->d_name) + 1);
-    if (!arquivos[total_arquivos]) {
-      for (i = 0; i < total_arquivos; i++) {
-        free(arquivos[i]);
-      }
-      free(arquivos);
-      closedir(dir);
-      printf("Erro de alocacao de memoria.\n");
-      return 1;
-    }
-    strcpy(arquivos[total_arquivos], ent->d_name);
-    total_arquivos++;
-  }
-  closedir(dir);
-
-  if (total_arquivos == 0) {
-    free(arquivos);
-    printf("Nenhum arquivo .pgm encontrado em '%s'.\n", pasta_entrada);
-    return 1;
-  }
-
-  qsort(arquivos, total_arquivos, sizeof(char *), comparar_strings);
-
-  criar_diretorio_se_necessario("output");
-  criar_diretorio_se_necessario("output/compressed");
-  criar_diretorio_se_necessario("output/reconstructed");
-
+  dir = opendir(pasta);
   csv = fopen("resultados.csv", "w");
-  if (!csv) {
-    for (i = 0; i < total_arquivos; i++) {
-      free(arquivos[i]);
-    }
-    free(arquivos);
-    printf("Erro ao criar o arquivo resultados.csv.\n");
+  if (!dir || !csv) {
+    printf("Erro ao abrir pasta '%s' ou criar resultados.csv.\n", pasta);
+    if (dir) closedir(dir);
+    if (csv) fclose(csv);
     return 1;
   }
 
   fprintf(csv, "imagem,largura,altura,bytes,bpp,mse,psnr,parametros\n");
-
   inicio = clock();
 
-  for (i = 0; i < total_arquivos; i++) {
-    char nome_base[256];
-    char caminho_in[1024];
-    char caminho_bin[1024];
-    char caminho_rec[1024];
+  while ((ent = readdir(dir)) != NULL) {
+    char nome_base[256], caminho_in[1024], caminho_bin[512], caminho_rec[512];
     Imagem *orig, *rec;
     long bytes;
     double bpp, mse, psnr;
 
-    extrair_nome_base(arquivos[i], nome_base, sizeof(nome_base));
-    snprintf(caminho_in, sizeof(caminho_in), "%s/%s", pasta_entrada, arquivos[i]);
+    if (!termina_com_pgm(ent->d_name)) {
+      continue;
+    }
+
+    extrair_nome_base(ent->d_name, nome_base, sizeof(nome_base));
+    snprintf(caminho_in, sizeof(caminho_in), "%s/%s", pasta, ent->d_name);
     snprintf(caminho_bin, sizeof(caminho_bin), "output/compressed/%s.bin", nome_base);
     snprintf(caminho_rec, sizeof(caminho_rec), "output/reconstructed/%s-r.pgm", nome_base);
 
     orig = ler_pgm(caminho_in);
-    if (!orig) {
-      printf("Aviso: falha ao ler '%s'.\n", caminho_in);
-      continue;
-    }
-
-    if (!codificar_ambtc(orig, caminho_bin, tam_bloco)) {
-      printf("Aviso: falha ao codificar '%s'.\n", caminho_in);
+    if (!orig || !codificar_ambtc(orig, caminho_bin, tam_bloco, qtd_bits)) {
       liberar_imagem(orig);
       continue;
     }
 
     rec = decodificar_ambtc(caminho_bin);
-    if (!rec) {
-      printf("Aviso: falha ao decodificar '%s'.\n", caminho_bin);
-      liberar_imagem(orig);
-      continue;
-    }
-
-    if (!salvar_pgm(caminho_rec, rec, 1)) {
-      printf("Aviso: falha ao salvar '%s'.\n", caminho_rec);
-      liberar_imagem(rec);
-      liberar_imagem(orig);
-      continue;
-    }
-
     bytes = obter_tamanho_arquivo(caminho_bin);
-    if (bytes < 0) {
-      printf("Aviso: falha ao obter tamanho de '%s'.\n", caminho_bin);
+    if (!rec || bytes <= 0 || !salvar_pgm(caminho_rec, rec, 1)) {
       liberar_imagem(rec);
       liberar_imagem(orig);
       continue;
     }
 
-    bpp = (double)(bytes * 8) / ((double)orig->larg * (double)orig->alt);
+    bpp = calcular_bpp(bytes, orig->larg, orig->alt);
     mse = calcular_mse(orig, rec);
-    psnr = calcular_psnr(mse, orig->maxval);
+    psnr = calcular_psnr(mse);
 
-    fprintf(csv, "%s,%d,%d,%ld,%.4f,%.4f,%.2f,bloco=%d;bits=8\n",
-            arquivos[i], orig->larg, orig->alt, bytes, bpp, mse, psnr, tam_bloco);
+    fprintf(csv, "%s,%d,%d,%ld,%.4f,%.4f,%.2f,bloco=%d;bits=%d\n",
+            ent->d_name, orig->larg, orig->alt, bytes, bpp, mse, psnr, tam_bloco, qtd_bits);
 
     soma_mse += mse;
     soma_psnr += psnr;
     soma_bpp += bpp;
-    if (total_processadas == 0 || bpp > bpp_max) {
+    if (total == 0 || bpp > bpp_max) {
       bpp_max = bpp;
     }
-    total_processadas++;
+    total++;
 
     liberar_imagem(rec);
     liberar_imagem(orig);
   }
 
-  fim = clock();
-  tempo_exec = (double)(fim - inicio) / CLOCKS_PER_SEC;
-
+  closedir(dir);
   fclose(csv);
-  for (i = 0; i < total_arquivos; i++) {
-    free(arquivos[i]);
-  }
-  free(arquivos);
 
-  if (total_processadas == 0) {
-    printf("Nenhuma imagem foi processada com sucesso.\n");
+  if (total == 0) {
+    printf("Nenhuma imagem .pgm processada.\n");
     return 1;
   }
 
   printf("=== Resumo do Processamento em Lote (AMBTC) ===\n");
-  printf("Imagens processadas: %d\n", total_processadas);
+  printf("Imagens processadas: %d\n", total);
   printf("Tamanho do bloco:    %dx%d\n", tam_bloco, tam_bloco);
-  printf("MSE medio:           %.4f\n", soma_mse / total_processadas);
-  printf("PSNR medio:          %.2f dB\n", soma_psnr / total_processadas);
-  printf("BPP medio:           %.4f bpp\n", soma_bpp / total_processadas);
+  printf("Bits por tom:        %d\n", qtd_bits);
+  printf("MSE medio:           %.4f\n", soma_mse / total);
+  printf("PSNR medio:          %.2f dB\n", soma_psnr / total);
+  printf("BPP medio:           %.4f bpp\n", soma_bpp / total);
   printf("BPP maximo:          %.4f bpp\n", bpp_max);
-  printf("Tempo de execucao:   %.3f s\n", tempo_exec);
+  printf("Tempo de execucao:   %.3f s\n", (double)(clock() - inicio) / CLOCKS_PER_SEC);
 
   return 0;
 }

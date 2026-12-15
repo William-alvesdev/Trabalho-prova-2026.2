@@ -1,3 +1,13 @@
+/*********************************************************/
+/* Alunos:                                               */
+/*   Felipe Dias da Cunha Soares - 20261045050531        */
+/*   Ryan Felipe - 20261045050361                        */
+/*   William Alves - 20261045050388                      */
+/* Avaliacao 04: Trabalho Final                          */
+/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira            */
+/* Compilador: gcc (MinGW-w64) versao 16.2.0             */
+/*********************************************************/
+
 #include <stdio.h>
 #include <stdlib.h>
 #include "src/pgm.h"
@@ -6,14 +16,18 @@
 int main(int argc, char *argv[]) {
   Imagem *img;
   int tam_bloco = 4;
+  int qtd_bits = 7;
 
-  if (argc < 3 || argc > 4) {
-    printf("Uso: %s <entrada.pgm> <saida.bin> [tam_bloco]\n", argv[0]);
+  if (argc < 3 || argc > 5) {
+    printf("Uso: %s <entrada.pgm> <saida.bin> [tam_bloco] [qtd_bits]\n", argv[0]);
     return 1;
   }
 
-  if (argc == 4) {
+  if (argc >= 4) {
     tam_bloco = atoi(argv[3]);
+  }
+  if (argc == 5) {
+    qtd_bits = atoi(argv[4]);
   }
 
   img = ler_pgm(argv[1]);
@@ -36,7 +50,13 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  if (!codificar_ambtc(img, argv[2], tam_bloco)) {
+  if (qtd_bits < 1 || qtd_bits > 8) {
+    printf("Erro: quantidade de bits por tom invalida (%d). Deve estar entre 1 e 8.\n", qtd_bits);
+    liberar_imagem(img);
+    return 1;
+  }
+
+  if (!codificar_ambtc(img, argv[2], tam_bloco, qtd_bits)) {
     printf("Erro ao codificar em AMBTC.\n");
     liberar_imagem(img);
     return 1;
